@@ -14,7 +14,7 @@ export class WebsocketsHandler {
     agentConfig: Record<string, unknown>
   ): Promise<void> {
     try {
-      const callContext: { customer_name?: string } = {};
+      const callContext: { customer_name?: string; allowInterrupt?: boolean } = {};
       const deepgramApiKey = process.env.DEEPGRAM_API_KEY;
       
       // Connect to Deepgram using the correct authentication method
@@ -110,12 +110,20 @@ export class WebsocketsHandler {
     twilioWs: WebSocket,
     deepgramConnection: WebSocket,
     streamSid: string | null,
-    callContext: { customer_name?: string }
+    callContext: { customer_name?: string; allowInterrupt?: boolean }
   ): Promise<void> {
     if (message.type === 'UserStartedSpeaking') {
       console.log('🎤 User started speaking');
-      if (streamSid) {
+      if (callContext.allowInterrupt && streamSid) {
         twilioWs.send(JSON.stringify({ event: 'clear', streamSid }));
+      }
+    }
+
+    if (message.type === 'ConversationText' && message.role === 'assistant') {
+      const content: string = message.content ?? '';
+      if (content.includes('Te explico rápidamente')) {
+        callContext.allowInterrupt = true;
+        console.log('✅ Interruptions now allowed: agent started business explanation.');
       }
     }
 
@@ -127,7 +135,7 @@ export class WebsocketsHandler {
   private async handleFunctionCallRequest(
     message: any,
     deepgramConnection: WebSocket,
-    callContext: { customer_name?: string }
+    callContext: { customer_name?: string; allowInterrupt?: boolean }
   ): Promise<void> {
     try {
       for (const functionCall of message.functions) {
